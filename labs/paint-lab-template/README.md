@@ -1,5 +1,3 @@
-# Paint Lab Template
+# Sketch Studio template
 
-Run-scoped HTTP sketch studio for creating a requested pixel-art composition on an editable canvas.
-
-Planned hero scenario: `paint-draw-poster`
+Repository documentation: [drawing and saving guide](../docs/paint.md).

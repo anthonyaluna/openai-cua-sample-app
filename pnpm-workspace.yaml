@@ -1,3 +1,6 @@
 packages:
-  - apps/*
-  - packages/*
+  - console
+  - javascript-app
+  - javascript-app/examples
+  - contracts
+  - labs

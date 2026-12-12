@@ -1,157 +1,120 @@
-# GPT-5.4 CUA Sample App
+# Computer Use Sample Apps
 
-TypeScript sample app for browser-focused computer-use workflows with GPT-5.4. The repo includes:
+Computer-use agents are AI systems that operate software to complete a task. They inspect an interface, choose an action, execute it, and check the result. At OpenAI, we build this loop around models that write code to interact with software. Code lets the model combine actions, process observations, and choose when to look again.
 
-- `apps/demo-web`: a Next.js operator console for starting runs and reviewing screenshots, events, and replay artifacts
-- `apps/runner`: a Fastify runner that manages mutable workspaces, browser sessions, SSE, and replay bundles
-- `packages/*`: shared scenario, runtime, and contract packages that make it easy to add new labs later
+A persistent runtime keeps useful state and helper functions available between calls. The model can write a loop to fill several fields, check that each change took effect, and return only the text or screenshots it needs. This can reduce model round trips and repeated input context while giving the model feedback to correct mistakes.
 
-The legacy Python sample does not ship in this release branch. Keep that history on a separate `v1` or `legacy` branch.
-
-## What This Repo Demonstrates
-
-- how to integrate the Responses API from one canonical place: `packages/runner-core/src/responses-loop.ts`
-- how to run remote browser tasks through native computer mode; remote code mode is disabled
-- how to define scenario manifests, launch isolated run workspaces, and verify outcomes
-- how to build an operator-facing console that is understandable even when the runner is offline or a run fails
-
-## Prerequisites
-
-- Node.js `22.20.0`
-- pnpm `10.26.0`
-- Playwright Chromium browser install
+This repository contains two computer-use agents: one runs JavaScript with **Playwright** to control a browser; the other runs Python with **PyAutoGUI** to control a desktop through screenshots, mouse input, and keystrokes. Both use the Responses API and the same console and labs. They show how to build this pattern with standard libraries; OpenAI products use their own runtimes and additional controls.
 
 ## First Run
 
+You need **Node.js 22.20.0** and an **[OpenAI API key](https://platform.openai.com/api-keys)** with access to the configured model. Corepack uses the repository's pinned **pnpm 10.26.0**. Run these commands in your terminal, replacing the API key placeholder:
+
 ```bash
-git clone <repo-url>
+git clone https://github.com/openai/openai-cua-sample-app.git
 cd openai-cua-sample-app
 corepack enable
-pnpm install
+pnpm install --frozen-lockfile
 cp .env.example .env
+export OPENAI_API_KEY="your_api_key_here"
 ```
 
-Edit `.env` and set at least this environment variable:
+Both apps read the root `.env`; shell variables take precedence. You can save the key in `.env` to use it in later sessions.
+
+Run either quickstart below from the repository root. Once it starts, open the [console](http://127.0.0.1:3000), choose a scenario, edit its prompt, and select **Start Run**. Runs make real API calls. Use **Stop** to interrupt a run; use **Ctrl+C** and wait for shutdown before switching apps.
+
+## SDK computer-use examples
+
+Use the [OpenAI SDK computer-use helper](https://developers.openai.com/api/docs/guides/tools-computer-use#use-the-sdk) with the same booking lab in Node.js or Python. Clone the repository, export `OPENAI_API_KEY`, and run these commands from the repository root:
+
+**[Node.js](javascript-app/examples/sdk_booking.ts)**
 
 ```bash
-OPENAI_API_KEY=your_key_here
+pnpm install --frozen-lockfile
+pnpm --dir javascript-app/examples exec playwright install chromium-headless-shell
+pnpm --dir javascript-app/examples start
 ```
 
-The runner reads the repo-root `.env` automatically when you start it through the provided scripts. The web app uses its built-in defaults; if you need to override `NEXT_PUBLIC_*` settings, add them in `apps/demo-web/.env.local`.
+**[Python](python-app/examples/sdk_booking.py)** (requires [uv](https://docs.astral.sh/uv/getting-started/installation/))
 
-If `pnpm install` prints an `Ignored build scripts` warning for optional packages such as `sharp` or `esbuild`, you can ignore it for local development in this repo. A clean clone still installs, builds, and starts successfully without approving those scripts.
+```bash
+uv run --with playwright==1.58.0 playwright install chromium-headless-shell
+uv run python-app/examples/sdk_booking.py
+```
 
-Install the Playwright browser:
+Both examples use `ComputerToolset` to run the Responses loop. A Playwright driver takes screenshots and applies mouse and keyboard actions in a new headless Chromium context. Each example starts a local server for the fake booking lab, blocks service workers and page requests to other sites, and closes the browser and server when the run ends. Runs make real OpenAI API calls and use your API credits; they do not control your desktop or open your personal browser session.
+
+Each example prints the model's answer and saves the final page to `data/sdk-booking.png`. Open it and compare the visible booking with your request; the answer alone does not prove success. Each run replaces the picture. Set `--prompt` to try a different booking or `--model` to use another model with computer use. Both examples use the same default task and model as the apps, but keep their SDK dependencies separate.
+
+## JavaScript / Playwright Quickstart
+
+The JavaScript agent uses Playwright locators, screenshots, and browser controls in a persistent session, with a TypeScript server and agent loop. See the [JavaScript README](javascript-app/README.md) for the code walkthrough and recovery guidance.
 
 ```bash
 pnpm playwright:install
+pnpm dev:js
 ```
 
-On Linux, install Playwright OS dependencies as well:
+## Python / PyAutoGUI Quickstart
+
+The Python agent runs its server, agent loop, and persistent PyAutoGUI worker in Python, controlling a visible browser on your desktop. Install **uv**, use **Python 3.10+** (the repo pins 3.12), and follow the [Python README](python-app/README.md#quickstart) for desktop permissions, platform setup, and a code walkthrough.
 
 ```bash
-pnpm playwright:install:with-deps
+pnpm python:install
+pnpm python:playwright:install
+uv run --project python-app python -m app.desktop.worker --check
+pnpm dev:python
 ```
 
-If Playwright later reports missing system libraries, rerun the `with-deps` command above and follow any OS package prompts it prints.
+## Repository Layout
 
-Start both apps together:
-
-```bash
-pnpm dev
+```text
+.
+|-- console/                           Shared web console
+|-- contracts/                         Shared request, event, and replay types
+|-- javascript-app/
+|   |-- src/
+|   |   |-- responses-loop.ts          Core agent loop: model, code, feedback
+|   |   |-- javascript-worker.ts       Persistent JavaScript execution worker
+|   |   |-- browser/                   Browser session and worker communication
+|   |   |-- runner-manager.ts          Run lifecycle and saved artifacts
+|   |   `-- lab-catalog.ts             Shared lab catalog access
+|   |-- docs/                          Architecture and contributing guides
+|   |-- examples/                      SDK computer-use booking example
+|   `-- tests/                         JavaScript tests
+|-- labs/
+|   |-- catalog.json                   Scenario defaults and task prompts
+|   |-- kanban-lab-template/           Project board: cards, columns, and tasks
+|   |-- paint-lab-template/            Drawing canvas: shapes, layers, and tools
+|   |-- booking-lab-template/          Hotel search and mock reservations
+|   |-- docs/                          Task examples and lab guides
+|   `-- tests/                         Lab and integration tests
+|-- python-app/
+|   |-- app/
+|   |   |-- responses_loop.py          Core agent loop: model, code, feedback
+|   |   |-- desktop/
+|   |   |   |-- worker.py              Persistent Python execution worker
+|   |   |   `-- runtime.py             Worker lifecycle and interruption
+|   |   |-- runner.py                  Run lifecycle and saved artifacts
+|   |   `-- lab_catalog.py             Shared lab catalog access
+|   |-- docs/                          Architecture and contributing guides
+|   |-- examples/                      SDK computer-use booking example
+|   `-- tests/                         Python tests
+`-- scripts/
+    `-- launch.mjs                     Starts one app and the shared console
 ```
 
-Open [http://127.0.0.1:3000](http://127.0.0.1:3000), choose a scenario, keep `Headless` selected, and start a run.
+Each run gets a fresh copy of a lab template. Workspaces, screenshots, and replays stay in the selected app's ignored `data/` directory. Use **Replay JSON** to inspect the recorded trace and the screenshot timeline to review earlier environment states. Generated dependencies, builds, and caches are omitted above. See the [lab guide](labs/docs/README.md) for task examples.
 
-## Local Development
+**Run finished** means the agent loop and cleanup ended normally. Inspect the screenshots, recorded trace, and model response to judge whether the requested task was accomplished.
 
-Run the services separately if you want independent logs:
+## Safety and Limitations
 
-```bash
-pnpm dev:runner
-RUNNER_BASE_URL=http://127.0.0.1:4001 pnpm dev:web
-```
+- Generated code runs with your user permissions. These samples do not provide an operating-system sandbox or OpenAI's production action-review controls. Use the labs or other environments you control.
+- Remote run requests remain blocked from code execution unless they originate from the local loopback operator console. Keep the runner on its default loopback address until a separately reviewed isolation boundary exists.
+- Python controls your real mouse and keyboard, and screenshots may include other windows. Use a dedicated desktop session and keep the lab window in front on your primary monitor.
+- A final answer does not prove the task succeeded. Inspect the result before relying on it.
+- Keep API keys and run artifacts private. Environment files and generated run data are excluded from Git; keep services on their default loopback addresses.
+- A crash can leave desktop input held down. Read the Python app's [interruption and recovery notes](python-app/README.md#interruption-and-recovery) before using it.
 
-Common checks:
-
-```bash
-pnpm lint
-pnpm typecheck
-pnpm test
-pnpm build
-pnpm check
-```
-
-Live smoke tests stay opt-in and secret-gated:
-
-```bash
-OPENAI_API_KEY=your_key_here pnpm test:live
-```
-
-## Execution Modes
-
-- `native`: the remote runner and operator console use the Responses API computer tool directly. The model requests clicks, drags, typing, waits, and screenshots against the live browser session.
-- `code`: retained for direct in-process development and tests, but disabled for remote `POST /api/runs` requests. The code executor must not be exposed remotely until it has a suitable isolated execution boundary.
-
-The scenario manifests and replay pipeline support both modes internally; the public remote API currently accepts only `native`.
-
-## Official Scenarios
-
-- `kanban-reprioritize-sprint` (`kanban`): teaches stateful drag-and-drop verification against a target board state derived from the operator prompt
-- `paint-draw-poster` (`paint`): teaches cursor control, drawing, and verifying saved canvas state against the live canvas
-- `booking-complete-reservation` (`booking`): teaches multi-step browsing and form completion with verification against a local confirmation record
-
-More detail lives in [docs/scenarios.md](docs/scenarios.md).
-
-## Repo Map
-
-- `apps/demo-web`
-  The operator console UI
-- `apps/runner`
-  The HTTP runner, SSE endpoints, and artifact serving layer
-- `packages/replay-schema`
-  Shared request, response, replay, and error contracts
-- `packages/scenario-kit`
-  Public scenario manifests and prompt defaults
-- `packages/browser-runtime`
-  Playwright session abstraction
-- `packages/runner-core`
-  Orchestration, Responses loop, scenario executors, and verification
-- `labs`
-  Static lab templates copied into run-scoped workspaces
-- `docs`
-  Architecture, scenarios, and contribution guidance
-
-## Environment Variables
-
-Runner:
-
-- `OPENAI_API_KEY`
-- `HOST` (default `127.0.0.1`)
-- `PORT` (default `4001`)
-- `CUA_DEFAULT_MODEL` (default `gpt-5.4`)
-- `CUA_RESPONSES_MODE` (`auto`, `fallback`, or `live`)
-
-Web:
-
-- `RUNNER_BASE_URL` (default `http://127.0.0.1:4001`)
-- `NEXT_PUBLIC_CUA_DEFAULT_MODEL` (default `gpt-5.4`)
-- `NEXT_PUBLIC_CUA_DEFAULT_MAX_RESPONSE_TURNS` (default `24`)
-
-See [.env.example](.env.example) for a minimal local template.
-
-## Safety And Limitations
-
-- Computer use remains high risk. Do not point this sample at authenticated, financial, medical, or otherwise high-stakes environments.
-- This repo is intentionally browser-focused. Workspace patching and file-editing scenarios are out of scope for the OSS release branch.
-- Pending computer-use safety acknowledgements are not implemented in this sample yet. Runs fail with the stable code `unsupported_safety_acknowledgement` when the API asks for one.
-- The public scenarios are local labs designed for deterministic verification. They are not intended as proofs of general web autonomy.
-
-## Release Validation Checklist
-
-- clean clone on a fresh machine
-- setup succeeds from this README alone
-- `pnpm dev`
-- one successful headless run
-- one successful headful run
-- one intentional failure that shows the new runner guidance cleanly
+Licensed under the [MIT License](LICENSE).
